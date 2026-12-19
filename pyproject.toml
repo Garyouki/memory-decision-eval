@@ -12,6 +12,15 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = []
 
+[project.optional-dependencies]
+openai = ["openai>=1.40"]
+agents = ["openai-agents>=0.2"]
+langgraph = ["langgraph>=0.6", "langchain-openai>=0.3"]
+letta = ["letta-client>=1.0"]
+mem0 = ["mem0ai>=1.0", "openai>=1.40"]
+zep = ["zep-cloud>=3.0", "openai>=1.40"]
+all = ["memory-decision-eval[openai,agents,langgraph,letta,mem0,zep]"]
+
 [project.scripts]
 memory-decision-eval = "memory_decision_eval.__main__:main"
 
@@ -19,4 +28,4 @@ memory-decision-eval = "memory_decision_eval.__main__:main"
 Repository = "https://github.com/Garyouki/memory-decision-eval"
 
 [tool.setuptools]
-packages = ["memory_decision_eval"]
+packages = ["memory_decision_eval", "memory_decision_eval.runners"]

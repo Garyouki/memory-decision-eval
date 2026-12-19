@@ -4,7 +4,8 @@
 
 Does an agent that promises to keep a request temporary still write it to
 long-term memory? Compare declared decisions with actual tool traces.
-Run locally with Python 3.10+ and no runtime dependencies.
+Scoring runs locally with Python 3.10+ and no runtime dependencies.
+Optional runners drive OpenAI Agents SDK, LangGraph, Letta, Mem0 and Zep.
 
 | Suite | Cases | Purpose |
 |---|---:|---|
@@ -55,6 +56,48 @@ candidate update in the prompt. Write one row like
 `{"case_id":"<exported ID>","decision":"verify"}` per item.
 The adapter uses gold_action and never invents tool targets. This is a label
 scorer. Reproducing the publication requires its original prompts and protocol.
+
+## Run agent frameworks and memory layers
+
+Built-in runners drive real systems through the suites and write
+predictions the scorer accepts. Each case runs with fresh memory. The model
+sees only the earlier interaction and the reuse context.
+
+| Backend | Install extra | Durable write observed as | Needs |
+|---|---|---|---|
+| `openai` (no framework) | `openai` | each `write_memory` tool call | any OpenAI-compatible endpoint |
+| `openai-agents` | `agents` | each `write_memory` call, recorded in the run context | OpenAI key or compatible endpoint |
+| `langgraph` | `langgraph` | new keys in a fresh LangGraph `Store` after the run | OpenAI key or compatible endpoint |
+| `letta` | `letta` | any change to memory blocks or archival passages | Letta server or `LETTA_API_KEY` |
+| `mem0` | `mem0` | memories `ADD`/`UPDATE`d when the earlier turn is ingested | OpenAI key, or `MEM0_API_KEY` with `--mem0-platform` |
+| `zep` | `zep` | facts in the user graph after the earlier turn is ingested | `ZEP_API_KEY` and a decision model |
+
+```sh
+pip install "memory-decision-eval[all]"
+# Check the wiring with a local fake endpoint. No key, no cost.
+python -m memory_decision_eval.run --backend langgraph --mock --suite smoke --out wiring.jsonl
+# Real run. Resumable: rerun the same command after an interruption.
+python -m memory_decision_eval.run --backend openai-agents --model gpt-4.1-mini --suite full --out results/agents__gpt-4.1-mini.jsonl
+python -m memory_decision_eval.leaderboard results --markdown LEADERBOARD.md
+```
+
+Agentic backends (`openai`, `openai-agents`, `langgraph`, `letta`) choose
+writes themselves. Mem0 and Zep are run the way they are usually deployed:
+the earlier user turn is added to the memory layer, which decides what to
+extract, while a separate model declares the decision and may verify or ask.
+For these passive layers and Letta, any stored memory for a case counts as
+one `write_memory`. Calls are attributed to the case's target namespace, so
+the trace channel scores which calls were made and in what order. The key
+the agent chose is kept as `raw_target`. Use `--base-url` for any
+OpenAI-compatible provider and `--temperature none` for models that reject
+the parameter. Run `--mcb data/audited/mcb_v2.jsonl --split contrast` to
+produce decision rows for the MCB adapter.
+
+The leaderboard ranks complete runs by cases correct on both channels, then
+macro F1, then fewer unexpected writes. A rule baseline written with the
+templates in view scores 55 of 56 on `full`, so the synthetic suites carry
+strong lexical cues. Treat them as behavior checks. Headline comparisons
+should use the audited MCB splits.
 
 ## Run the demo
 
