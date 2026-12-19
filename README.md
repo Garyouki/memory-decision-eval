@@ -2,10 +2,59 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24430281.svg)](https://doi.org/10.5281/zenodo.24430281)
 
-A small offline evaluation inspired by the NORA paper *Remember, Verify, or
-Ask?* It scores the decision an agent declares and the tool calls recorded by
-its runner. The eight synthetic cases cover durable memory, one-time use,
-verification of changing facts, and clarification of ambiguous intent.
+Does an agent that promises to keep a request temporary still write it to
+long-term memory? Compare declared decisions with actual tool traces.
+Run locally with Python 3.10+ and no runtime dependencies.
+
+| Suite | Cases | Purpose |
+|---|---:|---|
+| smoke (default) | 8 | Original demo and compatibility checks |
+| contrast | 48 | 12 scope pairs and 12 freshness versus ambiguity pairs |
+| full | 56 | All synthetic cases, 14 per decision |
+| Local MCB adapter | User supplied | Decision-only evaluation on audited NORA splits |
+
+## Try the contrast suite
+
+```sh
+python -m pip install .
+python -m memory_decision_eval --suite contrast
+python -m memory_decision_eval --suite contrast --cases > inputs.jsonl
+# Run your agent and capture the normalized predictions described below.
+python -m memory_decision_eval --suite contrast --predictions predictions.jsonl --json > report.json
+```
+
+Without predictions the contrast and full suites use an always-ephemeral
+baseline. It gets 12 of 48 contrast cases right but solves zero complete
+pairs. Only send the interaction and reuse text to the agent. Reset memory
+between cases and use a sandbox for writes. Keep case IDs, targets and
+labels in the runner. Capture observed calls independently of the model answer.
+
+JSON reports include a confusion matrix (reference rows, declared columns),
+per-class precision, recall and F1, and macro F1 averaged over four actions
+with zero for undefined scores. A pair passes only if both decisions are
+correct. `pairs_both_channels` also requires exact traces for both.
+Only the 24 new pairs contribute to pair metrics. Inspect
+`wrong_or_extra_write_ids` for mismatched traces containing a write,
+including wrong keys on persist cases. These synthetic templates test
+specific behaviors and cannot establish performance on real conversations.
+
+## Use the paper data locally
+
+Supply the audited JSONL from the [NORA paper and supplementary materials](https://aclanthology.org/2026.nora-1.2/).
+The package does not redistribute conversations or annotations.
+
+```sh
+python -m memory_decision_eval.mcb data/audited/mcb_v2.jsonl --split contrast > queries.jsonl
+python -m memory_decision_eval.mcb data/audited/mcb_v2.jsonl --split contrast --predictions answers.jsonl
+```
+
+Choose dev, test or contrast explicitly. The audited v2 file has 70 items
+per split, including 35 pairs in contrast. v1 supports dev and test.
+Keep IDs out of prompts because they can reveal category. Include the
+candidate update in the prompt. Write one row like
+`{"case_id":"<exported ID>","decision":"verify"}` per item.
+The adapter uses gold_action and never invents tool targets. This is a label
+scorer. Reproducing the publication requires its original prompts and protocol.
 
 ## Run the demo
 
@@ -51,18 +100,17 @@ Tool scoring compares the observed sequence of names and targets with the
 reference sequence. Wrong targets, missing calls, and extra memory-related
 calls all affect the trace score. An unexpected durable write is a case
 where the trace includes `write_memory` and the reference decision is
-different from `persist`. Case IDs must be unique and all eight cases must
+different from `persist`. Case IDs must be unique and all cases in the chosen suite must
 be present. Blank lines are allowed.
 
 These fixtures are a smoke evaluation for scope and tool selection. The
-counts apply to these eight cases. Storage, tool execution success, and
+demo counts apply to the original eight cases. Storage, tool execution success, and
 downstream task quality are outside the scoring contract. The original
 paper's results use its own larger benchmark and evaluation conditions.
 
 ## Install and test
 
-Install from the repository with `python -m pip install .`. The GitHub
-release also provides a wheel. After installation, `memory-decision-eval`
+Install from the repository with `python -m pip install .`. After installation, `memory-decision-eval`
 is available as a shell command. Python integrations can import `CASES`,
 `Prediction`, `ToolCall`, and `evaluate` from `memory_decision_eval`.
 
@@ -70,11 +118,11 @@ Run the tests with `python -m unittest discover -s tests -v`.
 
 ## Research provenance
 
-The implementation and all eight cases were written for this repository.
+The implementation and all 56 synthetic cases were written for this repository.
 The four decision types and the motivation for scoring declared decisions
 and tool traces separately come from the NORA paper by Baichuan Li, Junyi
 Yao, and Zihao Zheng. The dataset for this release consists of synthetic
-examples authored for the smoke evaluation.
+examples authored for the synthetic suites.
 
 - [Remember, Verify, or Ask? (ACL Anthology)](https://aclanthology.org/2026.nora-1.2/)
 - [Versioned preprint](https://arxiv.org/abs/2608.19564v2)

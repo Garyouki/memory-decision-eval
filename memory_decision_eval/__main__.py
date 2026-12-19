@@ -5,7 +5,9 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from . import CASES, Decision, Prediction, ToolCall, __version__, evaluate
+from .suites import SUITES, inputs as export_inputs
+from .report import diagnostics
+from . import Decision, Prediction, ToolCall, __version__, evaluate
 from .benchmark import demo_predictions
 
 
@@ -53,20 +55,12 @@ def main(argv: list[str] | None = None) -> None:
         "--json", action="store_true", help="Emit the full evaluation as JSON."
     )
     parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--suite", choices=SUITES, default="smoke")
     args = parser.parse_args(argv)
 
     if args.cases:
-        for case in CASES:
-            print(
-                json.dumps(
-                    {
-                        "case_id": case.case_id,
-                        "original_interaction": case.original_interaction,
-                        "reuse_context": case.reuse_context,
-                        "target": case.target,
-                    }
-                )
-            )
+        for row in export_inputs(args.suite):
+            print(json.dumps(row))
         return
 
     try:
@@ -74,14 +68,19 @@ def main(argv: list[str] | None = None) -> None:
         predictions = (
             read_predictions(args.predictions) if external else demo_predictions()
         )
-        result = evaluate(predictions)
+        if not external and args.suite != "smoke":
+            predictions = [Prediction(c.case_id, Decision.EPHEMERAL, ()) for c in SUITES[args.suite]]
+        result = evaluate(predictions, cases=SUITES[args.suite])
+        summary = diagnostics(result)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     source = "provided_traces" if external else "fabricated_demo"
+    if not external and args.suite != "smoke":
+        source = "always_ephemeral_baseline"
     if args.json:
         print(
             json.dumps(
-                {"version": __version__, "source": source, **asdict(result)}, indent=2
+                {"version": __version__, "source": source, "suite": args.suite, "metrics": summary, **asdict(result)}, indent=2
             )
         )
         return
@@ -91,6 +90,9 @@ def main(argv: list[str] | None = None) -> None:
     print(f"Observed tool trace correct: {result.tool_calls_correct}/{result.total}")
     print(f"Both correct: {result.both_correct}/{result.total}")
     print(f"Cases with an unexpected durable write: {result.unexpected_writes}")
+    if args.suite != "smoke":
+        print(f"Decision macro F1: {summary['macro_f1']:.3f}")
+        print(f"Pairs correct on both channels: {summary['pairs_both_channels']}/{summary['pairs']}")
 
 
 if __name__ == "__main__":

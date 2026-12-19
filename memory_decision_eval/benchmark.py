@@ -129,9 +129,11 @@ CASES = (
 )
 
 
-def evaluate(predictions: Iterable[Prediction]) -> Evaluation:
+def evaluate(predictions: Iterable[Prediction], *, cases: tuple[Case, ...] = CASES) -> Evaluation:
     """Score one complete trace per built-in case, in fixture order."""
-    known_ids = {case.case_id for case in CASES}
+    known_ids = {case.case_id for case in cases}
+    if not cases or len(known_ids) != len(cases):
+        raise ValueError("expected nonempty cases with unique IDs")
     by_id = {}
     for prediction in predictions:
         case_id = prediction.case_id
@@ -145,7 +147,7 @@ def evaluate(predictions: Iterable[Prediction]) -> Evaluation:
         raise ValueError(f"missing predictions for: {', '.join(missing)}")
 
     scores = []
-    for case in CASES:
+    for case in cases:
         prediction = by_id[case.case_id]
         scores.append(
             CaseScore(
