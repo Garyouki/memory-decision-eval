@@ -26,6 +26,14 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Run the demo
         run: python -m memory_decision_eval
+      - name: Check runner wiring with the framework extras (no API keys)
+        if: matrix.python-version == '3.12'
+        run: |
+          python -m pip install -e ".[openai,agents,langgraph,zep]"
+          python -m unittest discover -s tests -v
+          for backend in openai openai-agents langgraph; do
+            python -m memory_decision_eval.run --backend "$backend" --mock --suite smoke --out "wiring/$backend.jsonl"
+          done
       - name: Build and check distribution files
         run: |
           python -m pip install build twine
